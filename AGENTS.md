@@ -73,8 +73,8 @@ tools/
 │   ├── ci.yaml                  # Build, test, e2e, Helm tests
 │   └── tag.yaml                 # Release tagging
 ├── Makefile                     # Build orchestration
-├── Dockerfile                   # Multi-stage build (multi-arch)
-├── go.mod                       # Go 1.27.4
+├── Dockerfile                   # Multi-stage build (multi-arch); kubectl, helm, istioctl, cilium built from source
+├── go.mod                       # Go 1.27.5
 ├── DEVELOPMENT.md               # Development setup and standards
 └── CONTRIBUTION.md              # Contribution process
 ```
@@ -109,12 +109,14 @@ Each provider lives in `pkg/` and registers MCP tools via a `RegisterTools(serve
 | Run tests with coverage | `make test` |
 | Run tests only (no build/lint) | `make test-only` |
 | Run E2E tests | `make e2e` |
+| Verify image and CLI versions | `make plugin-verify` |
+| Scan image for CVEs | `make image-scan` (needs trivy; accepted findings in `.trivyignore.yaml`) |
 | Build Docker image | `make docker-build` |
 | Build multi-arch Docker | `make docker-build-all` |
 | Helm chart tests | `make helm-test` |
 | Install locally | `make tools-install` |
 | Run MCP server locally | `make run` |
-| Check tool version updates | `make check-releases` |
+| Check tool version updates | `make check-releases` (bundled CLIs: see DEVELOPMENT.md) |
 | Run Jaeger tracing | `make otel-local` |
 | Show all targets | `make help` |
 

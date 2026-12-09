@@ -83,6 +83,16 @@ jobs:
           DOCKER_REPO: "${{ github.repository_owner }}/tools"
           DOCKER_BUILDER: "docker buildx"
         run: make plugin-verify
+      - name: Set up Trivy
+        uses: aquasecurity/setup-trivy@v0.3.1
+        with:
+          version: v0.77.0
+      - name: Scan tools image for vulnerabilities
+        # Scans the image plugin-verify just built and loaded. Fails on
+        # HIGH/CRITICAL findings not listed in .trivyignore.yaml.
+        env:
+          DOCKER_REPO: "${{ github.repository_owner }}/tools"
+        run: make image-scan
 
   go-e2e-tests:
     runs-on: ubuntu-latest
@@ -116,7 +126,7 @@ jobs:
       - name: Set up Helm
         uses: azure/setup-helm@v5.1.0
         with:
-          version: v4.3.2
+          version: v4.3.3
 
       - name: Install unittest plugin
         run: |

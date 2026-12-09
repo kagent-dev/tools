@@ -138,11 +138,17 @@ DOCKER_BUILDER ?= docker buildx
 DOCKER_BUILD_ARGS ?= --pull --load --platform linux/$(LOCALARCH) --builder $(BUILDX_BUILDER_NAME)
 
 # tools image build args
-TOOLS_ISTIO_VERSION ?= 1.32.0
-TOOLS_ARGO_ROLLOUTS_VERSION ?= 1.10.2
-TOOLS_KUBECTL_VERSION ?= 1.37.2
-TOOLS_HELM_VERSION ?= 4.3.2
+TOOLS_ISTIO_VERSION ?= 1.32.1
+TOOLS_ARGO_ROLLOUTS_VERSION ?= 1.11.0
+TOOLS_KUBECTL_VERSION ?= 1.37.4
+TOOLS_HELM_VERSION ?= 4.3.3
 TOOLS_CILIUM_VERSION ?= 0.20.3
+# golang.org/x modules forced up when kubectl, helm, istioctl and cilium are rebuilt
+# from source in the Dockerfile's cli-builder stage. Bump these when a scan
+# flags an x/ module in those CLIs; clear it once upstream releases catch up.
+TOOLS_CLI_GO_DEPS ?= golang.org/x/net@v0.64.0 golang.org/x/crypto@v0.61.0
+# Extra modules forced up for kubectl only (kubectl 1.37.4 pins otel 1.44.0).
+TOOLS_KUBECTL_GO_DEPS ?= go.opentelemetry.io/otel@v1.47.0 go.opentelemetry.io/otel/trace@v1.47.0
 
 # build args
 TOOLS_IMAGE_BUILD_ARGS =  --build-arg VERSION=$(VERSION)
@@ -153,6 +159,8 @@ TOOLS_IMAGE_BUILD_ARGS += --build-arg TOOLS_ARGO_ROLLOUTS_VERSION=$(TOOLS_ARGO_R
 TOOLS_IMAGE_BUILD_ARGS += --build-arg TOOLS_KUBECTL_VERSION=$(TOOLS_KUBECTL_VERSION)
 TOOLS_IMAGE_BUILD_ARGS += --build-arg TOOLS_HELM_VERSION=$(TOOLS_HELM_VERSION)
 TOOLS_IMAGE_BUILD_ARGS += --build-arg TOOLS_CILIUM_VERSION=$(TOOLS_CILIUM_VERSION)
+TOOLS_IMAGE_BUILD_ARGS += --build-arg TOOLS_CLI_GO_DEPS="$(TOOLS_CLI_GO_DEPS)"
+TOOLS_IMAGE_BUILD_ARGS += --build-arg TOOLS_KUBECTL_GO_DEPS="$(TOOLS_KUBECTL_GO_DEPS)"
 
 .PHONY: buildx-create
 buildx-create:
@@ -168,8 +176,22 @@ docker-build-skills: buildx-create
 	$(DOCKER_BUILDER) build $(DOCKER_BUILD_ARGS) --build-arg VERSION=$(VERSION) --target skills -t $(SKILLS_IMG) -f Dockerfile ./
 
 .PHONY: plugin-verify
-plugin-verify: docker-build docker-build-skills ## Verify the images are valid kagent Agent Plugins (layout, limits, stdio)
+plugin-verify: docker-build docker-build-skills ## Verify the images are valid kagent Agent Plugins (layout, limits, stdio, CLI versions)
+	TOOLS_KUBECTL_VERSION=$(TOOLS_KUBECTL_VERSION) \
+	TOOLS_HELM_VERSION=$(TOOLS_HELM_VERSION) \
+	TOOLS_ISTIO_VERSION=$(TOOLS_ISTIO_VERSION) \
+	TOOLS_CILIUM_VERSION=$(TOOLS_CILIUM_VERSION) \
+	TOOLS_ARGO_ROLLOUTS_VERSION=$(TOOLS_ARGO_ROLLOUTS_VERSION) \
 	./scripts/verify-plugin-image.sh $(TOOLS_IMG) $(SKILLS_IMG)
+
+# Image to scan. Override to scan another image, or set to
+# "--input <oci-layout-dir>" to scan a build exported with --output type=oci.
+IMAGE_SCAN_TARGET ?= $(TOOLS_IMG)
+
+.PHONY: image-scan
+image-scan: ## Fail on HIGH/CRITICAL CVEs in the built tools image not listed in .trivyignore.yaml (needs trivy)
+	trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 \
+		--ignorefile .trivyignore.yaml $(IMAGE_SCAN_TARGET)
 
 .PHONY: docker-build  # build tools image for amd64 and arm64
 docker-build-all: fmt buildx-create

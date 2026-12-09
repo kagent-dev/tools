@@ -1,0 +1,54 @@
+# Vulnerabilities that `make image-scan` accepts in the tools image.
+#
+# Every entry needs a statement saying why it is not exploitable or not real,
+# and is scoped to the binary it applies to, so the same ID in another binary
+# still fails the scan. Re-check this list whenever a TOOLS_*_VERSION changes.
+#
+# istioctl: Istio does not publish semver module tags, so a binary built from an
+# Istio release records istio.io/istio as a v0.0.0-<date>-<commit>
+# pseudo-version. Scanners compare that with the advisories' release ranges and
+# report fixed advisories as open.
+
+vulnerabilities:
+  # Fixed in Istio 1.1 to 1.14, years before the 1.32 line.
+  - id: CVE-2019-14993
+    paths: ["opt/kagent-tools/bin/istioctl"]
+    statement: "Fixed in Istio 1.1.13/1.2.4; istio.io/istio pseudo-version misread as pre-1.x"
+  - id: CVE-2021-39155
+    paths: ["opt/kagent-tools/bin/istioctl"]
+    statement: "Fixed in Istio 1.9.8/1.10.4/1.11.1; istio.io/istio pseudo-version misread as pre-1.x"
+  - id: CVE-2021-39156
+    paths: ["opt/kagent-tools/bin/istioctl"]
+    statement: "Fixed in Istio 1.9.8/1.10.4/1.11.1; istio.io/istio pseudo-version misread as pre-1.x"
+  - id: CVE-2022-23635
+    paths: ["opt/kagent-tools/bin/istioctl"]
+    statement: "Fixed in Istio 1.11.7/1.12.4/1.13.1; istio.io/istio pseudo-version misread as pre-1.x"
+  - id: CVE-2022-31045
+    paths: ["opt/kagent-tools/bin/istioctl"]
+    statement: "Fixed in Istio 1.12.18/1.13.5/1.14.1; istio.io/istio pseudo-version misread as pre-1.x"
+
+  # Istio advisories from 2026 list 1.32.1 as patched. Scanners take the fixed
+  # version from Istio's master pseudo-versions instead. All are istiod or
+  # ztunnel defects, not istioctl. Remove these if TOOLS_ISTIO_VERSION drops
+  # below 1.32.1.
+  - id: CVE-2026-145366
+    paths: ["opt/kagent-tools/bin/istioctl"]
+    statement: "GHSA-jjv7-h974-mjch: patched in Istio 1.32.1 (TOOLS_ISTIO_VERSION); istiod SAN parsing"
+  - id: CVE-2026-145367
+    paths: ["opt/kagent-tools/bin/istioctl"]
+    statement: "GHSA-2crx-44xc-8wq7: patched in Istio 1.32.1 (TOOLS_ISTIO_VERSION); ztunnel authorization"
+  - id: CVE-2026-145368
+    paths: ["opt/kagent-tools/bin/istioctl"]
+    statement: "GHSA-r567-vfff-9c27: patched in Istio 1.32.1 (TOOLS_ISTIO_VERSION); istiod xDS DoS"
+  - id: CVE-2026-145369
+    paths: ["opt/kagent-tools/bin/istioctl"]
+    statement: "GHSA-94hp-7c48-x2x3: patched in Istio 1.32.1 (TOOLS_ISTIO_VERSION); istiod gateway merging"
+  - id: CVE-2026-145370
+    paths: ["opt/kagent-tools/bin/istioctl"]
+    statement: "GHSA-7vw6-2xxx-fch6: patched in Istio 1.32.1 (TOOLS_ISTIO_VERSION); istiod JWKS fetch DoS"
+  - id: CVE-2026-145371
+    paths: ["opt/kagent-tools/bin/istioctl"]
+    statement: "GHSA-g435-phf9-7g5m: patched in Istio 1.32.1 (TOOLS_ISTIO_VERSION); istiod waypoint DoS"
+  - id: CVE-2026-145372
+    paths: ["opt/kagent-tools/bin/istioctl"]
+    statement: "GHSA-vwc3-94w5-r373: patched in Istio 1.32.1 (TOOLS_ISTIO_VERSION); istiod Gateway API DoS"

@@ -309,6 +309,57 @@ The application respects these environment variables:
 - `.golangci.yml` - Linting configuration
 - `Dockerfile` - Container build instructions
 
+### Bundled CLIs in the Image
+
+The tools image ships five CLIs. Their versions are set by the
+`TOOLS_*_VERSION` variables in the `Makefile`; `make check-releases` compares
+them with the latest upstream releases.
+
+| CLI | How the image gets it |
+|-----|-----------------------|
+| `kubectl` | Built from the release tag in the `cli-builder` stage |
+| `kubectl-argo-rollouts` | Upstream release binary |
+| `helm` | Built from the release tag in the `cli-builder` stage |
+| `istioctl` | Built from the release tag in the `cli-builder` stage |
+| `cilium` | Built from the release tag in the `cli-builder` stage |
+
+The `cli-builder` stage rebuilds kubectl, helm, istioctl and cilium with the builder
+image's Go toolchain and forces up the `golang.org/x` modules listed in
+`TOOLS_CLI_GO_DEPS`. Upstream release binaries often trail Go and `x/net`
+security releases, which makes the image fail vulnerability scans. When a scan
+flags an `x/` module or the Go standard library in one of these CLIs, bump
+`TOOLS_CLI_GO_DEPS` or the builder image rather than waiting for an upstream
+release. Empty `TOOLS_CLI_GO_DEPS` builds each CLI with its own pinned modules.
+`TOOLS_KUBECTL_GO_DEPS` adds bumps for kubectl only.
+
+kubectl is built from upstream's `cmd/kubectl/kubectl.go` at the release tag
+against the published `k8s.io/*` modules of the same release (kubectl
+`1.X.Y` uses `v0.X.Y`), so the build does not clone the full kubernetes repo.
+
+`kubectl-argo-rollouts` is still the upstream release binary: building it
+from source also needs its dashboard UI (pnpm and webpack).
+
+Scanners still report the Istio advisories for `istioctl`, because Istio
+records its own module as a `v0.0.0-<date>-<commit>` pseudo-version that
+scanners compare with the advisories' semver ranges. Check the advisory's
+patched release against `TOOLS_ISTIO_VERSION` before treating one as real.
+Those advisories are listed, scoped to `istioctl`, in `.trivyignore.yaml`.
+
+### Image Checks
+
+CI runs two checks on the built image, and both run locally too:
+
+- `make plugin-verify` builds the image, checks the Agent Plugin layout, and
+  runs every bundled CLI. It fails if a CLI does not start, or does not report
+  the version its `TOOLS_*_VERSION` variable pins. A broken version ldflag in a
+  source build shows up here.
+- `make image-scan` runs Trivy on the built image and fails on any HIGH or
+  CRITICAL finding not listed in `.trivyignore.yaml`. Findings with no fixed
+  version fail too, so every accepted finding is a reviewed, scoped entry with
+  a statement. Unscored (UNKNOWN) findings do not fail the scan. To scan an
+  image exported as an OCI layout, run
+  `make image-scan IMAGE_SCAN_TARGET="--input <dir>"`.
+
 ## Debugging
 
 ### Local Debugging
