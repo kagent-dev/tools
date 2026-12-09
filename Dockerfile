@@ -12,21 +12,16 @@ RUN apk update && apk add  \
 ARG TARGETARCH
 WORKDIR /downloads
 
-ARG TOOLS_KUBECTL_VERSION
-RUN curl -LO "https://dl.k8s.io/release/v$TOOLS_KUBECTL_VERSION/bin/linux/$TARGETARCH/kubectl" \
-    && chmod +x kubectl \
-    && /downloads/kubectl version --client
-
 # Install kubectl-argo-rollouts
 ARG TOOLS_ARGO_ROLLOUTS_VERSION
 RUN curl -Lo /downloads/kubectl-argo-rollouts https://github.com/argoproj/argo-rollouts/releases/download/v${TOOLS_ARGO_ROLLOUTS_VERSION}/kubectl-argo-rollouts-linux-${TARGETARCH} \
     && chmod +x /downloads/kubectl-argo-rollouts \
     && /downloads/kubectl-argo-rollouts version
 
-# helm, istioctl and cilium are built from source in the cli-builder stage.
+# kubectl, helm, istioctl and cilium are built from source in the cli-builder stage.
 
 ### STAGE 1b: cli-builder
-# Rebuilds helm, istioctl and cilium-cli from their release tags with the
+# Rebuilds kubectl, helm, istioctl and cilium-cli from their release tags with the
 # builder's Go toolchain, bumping the golang.org/x modules named in
 # TOOLS_CLI_GO_DEPS. Upstream release binaries lag Go and x/net security fixes
 # by weeks, which leaves the image failing vulnerability scans.
@@ -37,6 +32,32 @@ ARG TARGETARCH
 ARG TOOLS_CLI_GO_DEPS
 ENV CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH
 WORKDIR /src
+
+# kubectl: upstream's cmd/kubectl main at the release tag, built against the
+# published k8s.io staging modules of the same release (v1.X.Y -> v0.X.Y), so
+# the 400 MB kubernetes repo is not needed. TOOLS_KUBECTL_GO_DEPS adds
+# kubectl-only bumps on top of TOOLS_CLI_GO_DEPS.
+ARG TOOLS_KUBECTL_VERSION
+ARG TOOLS_KUBECTL_GO_DEPS
+RUN --mount=type=cache,target=/root/go/pkg/mod,rw      \
+    --mount=type=cache,target=/root/.cache/go-build,rw \
+    set -eux; \
+    git clone --quiet --depth 1 --filter=blob:none --sparse \
+      --branch "v${TOOLS_KUBECTL_VERSION}" https://github.com/kubernetes/kubernetes.git kubernetes; \
+    git -C kubernetes sparse-checkout set cmd/kubectl; \
+    mkdir kubectl; cp kubernetes/cmd/kubectl/kubectl.go kubectl/main.go; \
+    cd kubectl; \
+    staging="v0.${TOOLS_KUBECTL_VERSION#*.}"; \
+    major="${TOOLS_KUBECTL_VERSION%%.*}"; minor="${TOOLS_KUBECTL_VERSION#*.}"; minor="${minor%%.*}"; \
+    go mod init kubectl-build; \
+    go get "k8s.io/kubectl@${staging}" "k8s.io/client-go@${staging}" "k8s.io/component-base@${staging}"; \
+    if [ -n "${TOOLS_CLI_GO_DEPS}${TOOLS_KUBECTL_GO_DEPS}" ]; then go get ${TOOLS_CLI_GO_DEPS} ${TOOLS_KUBECTL_GO_DEPS}; fi; \
+    go mod tidy; \
+    ldflags="-w -s"; \
+    for pkg in k8s.io/client-go/pkg/version k8s.io/component-base/version; do \
+      ldflags="$ldflags -X $pkg.gitVersion=v${TOOLS_KUBECTL_VERSION} -X $pkg.gitMajor=${major} -X $pkg.gitMinor=${minor} -X $pkg.gitTreeState=clean"; \
+    done; \
+    go build -trimpath -o /out/kubectl -ldflags "$ldflags" .
 
 ARG TOOLS_HELM_VERSION
 RUN --mount=type=cache,target=/root/go/pkg/mod,rw      \
@@ -155,17 +176,17 @@ ENV PATH=/opt/kagent-tools/bin:$PATH:/bin
 # /opt/kagent-tools-skills -> skills-only Agent Plugin root
 # /tool-server, /bin/*     -> backward-compatible symlinks (distroless /bin -> usr/bin)
 # Content layers, ordered from least to most frequently changed:
-#   1. downloaded CLIs: kubectl, kubectl-argo-rollouts (change on a version bump)
-#   2. CLIs built from source: helm, istioctl, cilium (change on a version or
+#   1. downloaded CLIs: kubectl-argo-rollouts (change on a version bump)
+#   2. CLIs built from source: kubectl, helm, istioctl, cilium (change on a version or
 #      TOOLS_CLI_GO_DEPS bump)
 #   3. plugin manifests, skills and links (a few KiB)
 #   4. the Go server (changes on every commit, ~70 MiB)
 # so a Go or skill change re-ships only the small layers.
 COPY --from=tools --chown=65532:65532 --chmod=0755 \
-    /downloads/kubectl /downloads/kubectl-argo-rollouts \
+    /downloads/kubectl-argo-rollouts \
     /opt/kagent-tools/bin/
 COPY --from=cli-builder --chown=65532:65532 --chmod=0755 \
-    /out/helm /out/istioctl /out/cilium \
+    /out/kubectl /out/helm /out/istioctl /out/cilium \
     /opt/kagent-tools/bin/
 COPY --from=plugin /out/ /
 COPY --from=builder --chown=65532:65532 --chmod=0755 /workspace/tool-server /opt/kagent-tools/bin/kagent-tools

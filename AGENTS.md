@@ -73,7 +73,7 @@ tools/
 │   ├── ci.yaml                  # Build, test, e2e, Helm tests
 │   └── tag.yaml                 # Release tagging
 ├── Makefile                     # Build orchestration
-├── Dockerfile                   # Multi-stage build (multi-arch); helm, istioctl, cilium built from source
+├── Dockerfile                   # Multi-stage build (multi-arch); kubectl, helm, istioctl, cilium built from source
 ├── go.mod                       # Go 1.27.5
 ├── DEVELOPMENT.md               # Development setup and standards
 └── CONTRIBUTION.md              # Contribution process

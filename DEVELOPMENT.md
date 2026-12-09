@@ -317,19 +317,27 @@ them with the latest upstream releases.
 
 | CLI | How the image gets it |
 |-----|-----------------------|
-| `kubectl` | Upstream release binary |
+| `kubectl` | Built from the release tag in the `cli-builder` stage |
 | `kubectl-argo-rollouts` | Upstream release binary |
 | `helm` | Built from the release tag in the `cli-builder` stage |
 | `istioctl` | Built from the release tag in the `cli-builder` stage |
 | `cilium` | Built from the release tag in the `cli-builder` stage |
 
-The `cli-builder` stage rebuilds helm, istioctl and cilium with the builder
+The `cli-builder` stage rebuilds kubectl, helm, istioctl and cilium with the builder
 image's Go toolchain and forces up the `golang.org/x` modules listed in
 `TOOLS_CLI_GO_DEPS`. Upstream release binaries often trail Go and `x/net`
 security releases, which makes the image fail vulnerability scans. When a scan
 flags an `x/` module or the Go standard library in one of these CLIs, bump
 `TOOLS_CLI_GO_DEPS` or the builder image rather than waiting for an upstream
 release. Empty `TOOLS_CLI_GO_DEPS` builds each CLI with its own pinned modules.
+`TOOLS_KUBECTL_GO_DEPS` adds bumps for kubectl only.
+
+kubectl is built from upstream's `cmd/kubectl/kubectl.go` at the release tag
+against the published `k8s.io/*` modules of the same release (kubectl
+`1.X.Y` uses `v0.X.Y`), so the build does not clone the full kubernetes repo.
+
+`kubectl-argo-rollouts` is still the upstream release binary: building it
+from source also needs its dashboard UI (pnpm and webpack).
 
 Scanners still report the Istio advisories for `istioctl`, because Istio
 records its own module as a `v0.0.0-<date>-<commit>` pseudo-version that
