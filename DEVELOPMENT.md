@@ -343,6 +343,22 @@ Scanners still report the Istio advisories for `istioctl`, because Istio
 records its own module as a `v0.0.0-<date>-<commit>` pseudo-version that
 scanners compare with the advisories' semver ranges. Check the advisory's
 patched release against `TOOLS_ISTIO_VERSION` before treating one as real.
+Those advisories are listed, scoped to `istioctl`, in `.trivyignore.yaml`.
+
+### Image Checks
+
+CI runs two checks on the built image, and both run locally too:
+
+- `make plugin-verify` builds the image, checks the Agent Plugin layout, and
+  runs every bundled CLI. It fails if a CLI does not start, or does not report
+  the version its `TOOLS_*_VERSION` variable pins. A broken version ldflag in a
+  source build shows up here.
+- `make image-scan` runs Trivy on the built image and fails on any HIGH or
+  CRITICAL finding not listed in `.trivyignore.yaml`. Findings with no fixed
+  version fail too, so every accepted finding is a reviewed, scoped entry with
+  a statement. Unscored (UNKNOWN) findings do not fail the scan. To scan an
+  image exported as an OCI layout, run
+  `make image-scan IMAGE_SCAN_TARGET="--input <dir>"`.
 
 ## Debugging
 

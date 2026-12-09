@@ -109,6 +109,8 @@ Each provider lives in `pkg/` and registers MCP tools via a `RegisterTools(serve
 | Run tests with coverage | `make test` |
 | Run tests only (no build/lint) | `make test-only` |
 | Run E2E tests | `make e2e` |
+| Verify image and CLI versions | `make plugin-verify` |
+| Scan image for CVEs | `make image-scan` (needs trivy; accepted findings in `.trivyignore.yaml`) |
 | Build Docker image | `make docker-build` |
 | Build multi-arch Docker | `make docker-build-all` |
 | Helm chart tests | `make helm-test` |

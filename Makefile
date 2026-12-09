@@ -176,8 +176,22 @@ docker-build-skills: buildx-create
 	$(DOCKER_BUILDER) build $(DOCKER_BUILD_ARGS) --build-arg VERSION=$(VERSION) --target skills -t $(SKILLS_IMG) -f Dockerfile ./
 
 .PHONY: plugin-verify
-plugin-verify: docker-build docker-build-skills ## Verify the images are valid kagent Agent Plugins (layout, limits, stdio)
+plugin-verify: docker-build docker-build-skills ## Verify the images are valid kagent Agent Plugins (layout, limits, stdio, CLI versions)
+	TOOLS_KUBECTL_VERSION=$(TOOLS_KUBECTL_VERSION) \
+	TOOLS_HELM_VERSION=$(TOOLS_HELM_VERSION) \
+	TOOLS_ISTIO_VERSION=$(TOOLS_ISTIO_VERSION) \
+	TOOLS_CILIUM_VERSION=$(TOOLS_CILIUM_VERSION) \
+	TOOLS_ARGO_ROLLOUTS_VERSION=$(TOOLS_ARGO_ROLLOUTS_VERSION) \
 	./scripts/verify-plugin-image.sh $(TOOLS_IMG) $(SKILLS_IMG)
+
+# Image to scan. Override to scan another image, or set to
+# "--input <oci-layout-dir>" to scan a build exported with --output type=oci.
+IMAGE_SCAN_TARGET ?= $(TOOLS_IMG)
+
+.PHONY: image-scan
+image-scan: ## Fail on HIGH/CRITICAL CVEs in the built tools image not listed in .trivyignore.yaml (needs trivy)
+	trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 \
+		--ignorefile .trivyignore.yaml $(IMAGE_SCAN_TARGET)
 
 .PHONY: docker-build  # build tools image for amd64 and arm64
 docker-build-all: fmt buildx-create
