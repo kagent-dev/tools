@@ -138,11 +138,15 @@ DOCKER_BUILDER ?= docker buildx
 DOCKER_BUILD_ARGS ?= --pull --load --platform linux/$(LOCALARCH) --builder $(BUILDX_BUILDER_NAME)
 
 # tools image build args
-TOOLS_ISTIO_VERSION ?= 1.32.0
-TOOLS_ARGO_ROLLOUTS_VERSION ?= 1.10.2
-TOOLS_KUBECTL_VERSION ?= 1.37.2
-TOOLS_HELM_VERSION ?= 4.3.2
+TOOLS_ISTIO_VERSION ?= 1.32.1
+TOOLS_ARGO_ROLLOUTS_VERSION ?= 1.11.0
+TOOLS_KUBECTL_VERSION ?= 1.37.4
+TOOLS_HELM_VERSION ?= 4.3.3
 TOOLS_CILIUM_VERSION ?= 0.20.3
+# golang.org/x modules forced up when helm, istioctl and cilium are rebuilt
+# from source in the Dockerfile's cli-builder stage. Bump these when a scan
+# flags an x/ module in those CLIs; clear it once upstream releases catch up.
+TOOLS_CLI_GO_DEPS ?= golang.org/x/net@v0.64.0 golang.org/x/crypto@v0.61.0
 
 # build args
 TOOLS_IMAGE_BUILD_ARGS =  --build-arg VERSION=$(VERSION)
@@ -153,6 +157,7 @@ TOOLS_IMAGE_BUILD_ARGS += --build-arg TOOLS_ARGO_ROLLOUTS_VERSION=$(TOOLS_ARGO_R
 TOOLS_IMAGE_BUILD_ARGS += --build-arg TOOLS_KUBECTL_VERSION=$(TOOLS_KUBECTL_VERSION)
 TOOLS_IMAGE_BUILD_ARGS += --build-arg TOOLS_HELM_VERSION=$(TOOLS_HELM_VERSION)
 TOOLS_IMAGE_BUILD_ARGS += --build-arg TOOLS_CILIUM_VERSION=$(TOOLS_CILIUM_VERSION)
+TOOLS_IMAGE_BUILD_ARGS += --build-arg TOOLS_CLI_GO_DEPS="$(TOOLS_CLI_GO_DEPS)"
 
 .PHONY: buildx-create
 buildx-create:
