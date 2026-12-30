@@ -37,6 +37,28 @@ docker run --rm --entrypoint /tool-server "$image" --version
 docker run --rm --entrypoint /bin/kubectl "$image" version --client
 docker run --rm --entrypoint /bin/helm "$image" version --short
 
+echo "--- bundled CLI versions"
+# Every bundled CLI must start and report the version the Makefile pins. Most
+# of them are built from source in the Dockerfile, where a broken ldflag shows
+# up as a "dev" or empty version rather than a build failure. A TOOLS_*_VERSION
+# variable that is unset only checks that the CLI starts.
+check_cli() {
+  local name="$1" expected="$2" out
+  shift 2
+  if ! out="$(docker run --rm --entrypoint "/opt/kagent-tools/bin/$name" "$image" "$@" 2>&1)"; then
+    echo "$name: failed to run '$name $*':"; echo "$out" | head -5; exit 1
+  fi
+  echo "$name: $(head -1 <<<"$out")"
+  if [[ -n "$expected" ]] && ! grep -qE "(^|[^0-9.])v?${expected//./\\.}([^0-9.]|\$)" <<<"$out"; then
+    echo "$name: expected version $expected, got:"; echo "$out" | head -5; exit 1
+  fi
+}
+check_cli kubectl "${TOOLS_KUBECTL_VERSION:-}" version --client
+check_cli helm "${TOOLS_HELM_VERSION:-}" version --short
+check_cli istioctl "${TOOLS_ISTIO_VERSION:-}" version --remote=false
+check_cli cilium "${TOOLS_CILIUM_VERSION:-}" version --client
+check_cli kubectl-argo-rollouts "${TOOLS_ARGO_ROLLOUTS_VERSION:-}" version
+
 echo "--- stdio smoke test"
 # Keep stdin open briefly: the server exits on EOF before answering.
 response="$({ printf '%s\n' \

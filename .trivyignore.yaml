@@ -1,0 +1,19 @@
+# Vulnerabilities that `make image-scan` accepts in the tools image.
+#
+# Every entry needs a statement saying why it is not exploitable or not real,
+# and is scoped to the binary it applies to, so the same ID in another binary
+# still fails the scan. Re-check this list whenever a TOOLS_*_VERSION changes.
+
+vulnerabilities:
+  # kubectl-argo-rollouts is the upstream binary and v1.11.0 is its latest
+  # release. The tool server runs promote, pause, set image, list and version,
+  # never the dashboard. Remove these when TOOLS_ARGO_ROLLOUTS_VERSION moves.
+  - id: CVE-2026-37236
+    paths: ["opt/kagent-tools/bin/kubectl-argo-rollouts"]
+    statement: "grpc-gateway v1 has no patched release; only the dashboard serves HTTP with it, and the tool server never starts it"
+  - id: CVE-2026-116591
+    paths: ["opt/kagent-tools/bin/kubectl-argo-rollouts"]
+    statement: "Accepted until an argo-rollouts release ships klauspost/compress 1.20.2; DoS from crafted zstd input"
+  - id: CVE-2026-97044
+    paths: ["opt/kagent-tools/bin/kubectl-argo-rollouts"]
+    statement: "Accepted until an argo-rollouts release ships x/net 0.64.0; DoS from a crafted DNS name"
