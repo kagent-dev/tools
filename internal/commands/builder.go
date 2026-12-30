@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kagent-dev/tools/internal/cache"
 	"github.com/kagent-dev/tools/internal/cmd"
@@ -466,6 +467,9 @@ func (cb *CommandBuilder) executeCommand(ctx context.Context, command string, ar
 	executor := cmd.GetShellExecutor(ctx)
 	output, err := executor.Exec(ctx, command, args...)
 	if err != nil {
+		// Attach the captured output before classifying the error, so every CLI
+		// (kubectl, helm, istioctl, cilium and others) reports the actual cause.
+		err = cb.errorWithOutput(err, output)
 		// The operation is shown to the MCP client and recorded on spans, so
 		// any credential in the arguments is redacted.
 		operation := strings.Join(redact.Args(displayArgs), " ")
@@ -487,6 +491,58 @@ func (cb *CommandBuilder) executeCommand(ctx context.Context, command string, ar
 	}
 
 	return string(output), nil
+}
+
+// maxErrorOutputBytes limits how much command output is included in an error.
+// The cap keeps a verbose failure from flooding the agent's context, logs and
+// traces.
+const maxErrorOutputBytes = 2048
+
+// errorWithOutput adds the sanitized command output to an execution error.
+//
+// Previously, a failed command returned only the execution error, such as
+// "exit status 1", while discarding the output the executor had captured.
+// Agents therefore could not tell why a call failed or correct it themselves.
+// For example, kubectl logs with a wrong -c container name prints the valid
+// container names to stderr; returning that message lets the agent retry with
+// the right one.
+//
+// The executor captures combined stdout and stderr, so the details may contain
+// either. Wrapping with %w keeps the original error available to errors.Is and
+// errors.As.
+func (cb *CommandBuilder) errorWithOutput(err error, output []byte) error {
+	details := string(output)
+
+	// Safety: errors are returned to MCP clients and recorded in logs and
+	// traces, and command output may contain credentials. Redact both the
+	// token configured for this call and other credential patterns. Do this
+	// before truncating, because a credential cut in half would no longer
+	// match these rules and its remaining fragment could leak.
+	if cb.token != "" {
+		details = strings.ReplaceAll(details, cb.token, redact.Placeholder)
+	}
+	details = strings.TrimSpace(strings.ToValidUTF8(details, "\uFFFD"))
+	// Repeat in case replacing invalid bytes produced a match for the token.
+	if cb.token != "" {
+		details = strings.ReplaceAll(details, cb.token, redact.Placeholder)
+	}
+	// Use the shared rules so this is consistent with the rest of the server:
+	// they cover --token and similar flags, password=... assignments and
+	// Bearer credentials, which may not be the token configured on this call.
+	details = redact.String(details)
+
+	if details == "" {
+		return err
+	}
+	if len(details) > maxErrorOutputBytes {
+		// Truncate on a UTF-8 character boundary to keep the error valid text.
+		end := maxErrorOutputBytes
+		for end > 0 && !utf8.RuneStart(details[end]) {
+			end--
+		}
+		details = details[:end] + "... (truncated)"
+	}
+	return fmt.Errorf("%w: %s", err, details)
 }
 
 // Common command patterns as helper functions
