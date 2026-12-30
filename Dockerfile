@@ -22,8 +22,8 @@ RUN curl -Lo /downloads/kubectl-argo-rollouts https://github.com/argoproj/argo-r
 
 ### STAGE 1b: cli-builder
 # Rebuilds kubectl, helm, istioctl and cilium-cli from their release tags with the
-# builder's Go toolchain, bumping the golang.org/x modules named in
-# TOOLS_CLI_GO_DEPS. Upstream release binaries lag Go and x/net security fixes
+# builder's Go toolchain. All but istioctl also get the golang.org/x modules in
+# TOOLS_CLI_GO_DEPS; Istio's own pins are newer, and go get would downgrade them. Upstream release binaries lag Go and x/net security fixes
 # by weeks, which leaves the image failing vulnerability scans.
 ARG BASE_IMAGE_REGISTRY=cgr.dev
 ARG BUILDARCH=amd64
@@ -86,7 +86,6 @@ RUN --mount=type=cache,target=/root/go/pkg/mod,rw      \
     set -eux; \
     git clone --quiet --depth 1 --branch "${TOOLS_ISTIO_VERSION}" https://github.com/istio/istio.git istio; \
     cd istio; \
-    if [ -n "${TOOLS_CLI_GO_DEPS}" ]; then go get ${TOOLS_CLI_GO_DEPS}; fi; \
     go build -trimpath -o /out/istioctl -ldflags "-w -s \
       -X istio.io/istio/pkg/version.buildVersion=${TOOLS_ISTIO_VERSION} \
       -X istio.io/istio/pkg/version.buildGitRevision=$(git rev-parse HEAD) \

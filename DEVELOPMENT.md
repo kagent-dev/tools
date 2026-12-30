@@ -324,8 +324,10 @@ them with the latest upstream releases.
 | `cilium` | Built from the release tag in the `cli-builder` stage |
 
 The `cli-builder` stage rebuilds kubectl, helm, istioctl and cilium with the builder
-image's Go toolchain and forces up the `golang.org/x` modules listed in
-`TOOLS_CLI_GO_DEPS`. Upstream release binaries often trail Go and `x/net`
+image's Go toolchain. For kubectl, helm and cilium it also forces up the
+`golang.org/x` modules listed in `TOOLS_CLI_GO_DEPS`. `go get` downgrades a
+module that upstream already pins higher, so compare those pins when bumping a
+CLI version. istioctl is left on Istio's own pins for that reason. Upstream release binaries often trail Go and `x/net`
 security releases, which makes the image fail vulnerability scans. When a scan
 flags an `x/` module or the Go standard library in one of these CLIs, bump
 `TOOLS_CLI_GO_DEPS` or the builder image rather than waiting for an upstream
@@ -337,12 +339,6 @@ against the published `k8s.io/*` modules of the same release (kubectl
 
 `kubectl-argo-rollouts` is still the upstream release binary: building it
 from source also needs its dashboard UI (pnpm and webpack).
-
-Scanners still report the Istio advisories for `istioctl`, because Istio
-records its own module as a `v0.0.0-<date>-<commit>` pseudo-version that
-scanners compare with the advisories' semver ranges. Check the advisory's
-patched release against `TOOLS_ISTIO_VERSION` before treating one as real.
-Those advisories are listed, scoped to `istioctl`, in `.trivyignore.yaml`.
 
 ### Image Checks
 

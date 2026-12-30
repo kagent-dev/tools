@@ -143,7 +143,7 @@ TOOLS_ARGO_ROLLOUTS_VERSION ?= 1.11.0
 TOOLS_KUBECTL_VERSION ?= 1.38.0
 TOOLS_HELM_VERSION ?= 4.3.3
 TOOLS_CILIUM_VERSION ?= 0.20.3
-# golang.org/x modules forced up when kubectl, helm, istioctl and cilium are rebuilt
+# golang.org/x modules forced up when kubectl, helm and cilium are rebuilt
 # from source in the Dockerfile's cli-builder stage. Bump these when a scan
 # flags an x/ module in those CLIs; clear it once upstream releases catch up.
 TOOLS_CLI_GO_DEPS ?= golang.org/x/net@v0.64.0 golang.org/x/crypto@v0.61.0
