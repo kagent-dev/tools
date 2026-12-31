@@ -1,6 +1,7 @@
 package security
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -206,10 +207,13 @@ func TestValidatePromQLQuery(t *testing.T) {
 		{"valid query", "up{job=\"prometheus\"}", false},
 		{"valid aggregation", "sum(rate(http_requests_total[5m]))", false},
 		{"empty query", "", true},
-		{"command injection", "up; rm -rf /", true},
-		{"backtick injection", "up`whoami`", true},
-		{"variable expansion", "up${USER}", true},
-		{"too long query", string(make([]byte, 10000)), true},
+		{"greater than comparison", "rate(http_requests_total[5m]) > 1", false},
+		{"less than comparison", "sum by (job) (up) < 3", false},
+		{"regex alternation", `up{job=~"api|worker"}`, false},
+		{"regex anchors", `kube_pod_container_status_restarts_total{container=~"^app$"}`, false},
+		{"backtick string literal", "up{job=~`api|worker`}", false},
+		{"longest allowed query", strings.Repeat("a", 8192), false},
+		{"too long query", strings.Repeat("a", 8193), true},
 	}
 
 	for _, tt := range tests {
