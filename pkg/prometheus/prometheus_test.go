@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -63,19 +64,21 @@ func TestPrometheusInputValidation(t *testing.T) {
 	t.Run("query invalid promql", func(t *testing.T) {
 		res, _, err := handlePrometheusQueryTool(ctx, &sdkmcp.CallToolRequest{}, prometheusQueryInput{
 			PrometheusURL: "http://localhost:9090",
-			Query:         "up; drop",
+			Query:         strings.Repeat("a", 8193),
 		})
 		assert.NoError(t, err)
 		assert.True(t, res.IsError)
+		assert.Contains(t, getResultText(res), "Invalid PromQL query")
 	})
 
 	t.Run("range invalid promql", func(t *testing.T) {
 		res, _, err := handlePrometheusRangeQueryTool(ctx, &sdkmcp.CallToolRequest{}, prometheusRangeQueryInput{
 			PrometheusURL: "http://localhost:9090",
-			Query:         "up; drop",
+			Query:         strings.Repeat("a", 8193),
 		})
 		assert.NoError(t, err)
 		assert.True(t, res.IsError)
+		assert.Contains(t, getResultText(res), "Invalid PromQL query")
 	})
 }
 
@@ -568,6 +571,45 @@ type recordingRoundTripper struct {
 func (recorder *recordingRoundTripper) RoundTrip(request *http.Request) (*http.Response, error) {
 	recorder.requestURL = request.URL.String()
 	return createMockResponse(200, `{"status":"success","data":[]}`), nil
+}
+
+// PromQL operators and regex characters must reach Prometheus unchanged, as a
+// single URL-encoded query parameter.
+func TestPrometheusQueryOperatorsReachServer(t *testing.T) {
+	queries := []string{
+		"up > 0",
+		"sum by (job) (up) < 3",
+		`up{job=~"api|worker"}`,
+		`up{container=~"^app$"}`,
+		`up{path="/search?a=1&time=0"}`,
+	}
+	handlers := map[string]func(ctx context.Context, query string) (*sdkmcp.CallToolResult, error){
+		"query": func(ctx context.Context, query string) (*sdkmcp.CallToolResult, error) {
+			result, _, err := handlePrometheusQueryTool(ctx, &sdkmcp.CallToolRequest{}, prometheusQueryInput{Query: query})
+			return result, err
+		},
+		"range query": func(ctx context.Context, query string) (*sdkmcp.CallToolResult, error) {
+			result, _, err := handlePrometheusRangeQueryTool(ctx, &sdkmcp.CallToolRequest{}, prometheusRangeQueryInput{Query: query})
+			return result, err
+		},
+	}
+
+	for handlerName, callHandler := range handlers {
+		for _, query := range queries {
+			t.Run(handlerName+" "+query, func(t *testing.T) {
+				recorder := &recordingRoundTripper{}
+				ctx := contextWithMockClient(&http.Client{Transport: recorder})
+
+				result, err := callHandler(ctx, query)
+				require.NoError(t, err)
+				require.False(t, result.IsError, getResultText(result))
+
+				requestURL, err := url.Parse(recorder.requestURL)
+				require.NoError(t, err)
+				assert.Equal(t, []string{query}, requestURL.Query()["query"])
+			})
+		}
+	}
 }
 
 func TestPrometheusURLDefault(t *testing.T) {

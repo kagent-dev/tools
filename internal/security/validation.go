@@ -183,7 +183,9 @@ func ValidateK8sLabel(key, value string) error {
 	return nil
 }
 
-// ValidatePromQLQuery validates a PromQL query for basic security
+// ValidatePromQLQuery checks that a PromQL query is non-empty and not too long.
+// It does not reject shell metacharacters: characters such as >, <, | and $ are
+// valid PromQL, and queries are sent URL-encoded over HTTP, never to a shell.
 func ValidatePromQLQuery(query string) error {
 	if query == "" {
 		return ValidationError{Field: "query", Message: "cannot be empty"}
@@ -191,17 +193,6 @@ func ValidatePromQLQuery(query string) error {
 
 	if len(query) > 8192 {
 		return ValidationError{Field: "query", Message: "query too long"}
-	}
-
-	// Basic PromQL validation - no shell commands
-	dangerousPatterns := []string{
-		"`", "$", "$(", "${", "&&", "||", ";", "|", ">", "<", "&",
-	}
-
-	for _, pattern := range dangerousPatterns {
-		if strings.Contains(query, pattern) {
-			return ValidationError{Field: "query", Message: "potentially dangerous characters in query"}
-		}
 	}
 
 	return nil
